@@ -1,252 +1,86 @@
-# 岭雁 LYW-30M 刷入 OpenWrt
+# 自用 LYW-30M / Kingsun QX-R200 OpenWrt NSS 源码
 
-这篇教程记录如何从中国移动原厂系统开始，开启 Telnet、取得 root、安装专用 U-Boot，再从恢复网页刷入 OpenWrt。完整流程已在 **LYW-30M / AX3000_Q06_V2.0_0223** 上实机验证。
+### 说明
 
-| 下载 | 用途 |
-|---|---|
-| [OpenWrt NAND24 固件](https://github.com/Jioyzen/openwrt-nss-edma/releases/tag/lyw-30m-nand24) | 恢复网页首次安装用 `factory.ubi`；OpenWrt 内升级用 `sysupgrade.bin` |
-| [LYW-30M 专用 U-Boot](https://github.com/Jioyzen/uboot-qsdk12.5-build/releases/tag/lyw-30m-web-20261020) | 原厂 SSH 中安装的 `appsbl-0x140000.bin` |
+- 源码来自 [Jioyzen/openwrt-nss-edma(12de8bd) - GitHub](https://github.com/Jioyzen/openwrt-nss-edma/tree/12de8bd408fdce11d04277c30a60489087f25187)，十分感谢该作者的工作
+- 自用源码，仅供参考修改，只在本人的机器上测试过，本人有且仅有一台设备，无法保证其它同型号硬件是否完全抑制，因此可能存在兼容问题，若要继续开发务必使用上游源码
+- 本源码去掉了会打包到镜像中的关于其它机型的判断逻辑，其它机型务必使用官方源码
+- 由于 ath11k 和 NSS 驱动在 256m 内存上运行非常吃力，本源码无后续更新同步上游源码计划，因此删除了 Git 历史加快拉取速度和节省硬盘空间
+- DTS 中提供一个将 rootfs 分区扩展至 119MiB 后的定义（已注释掉），适用于刷了合并分区 MIBIB 的设备，由于高通无线驱动开销极大，开机后系统可用 RAM 已不足 50M，扩展储存意义不大
 
-本机硬件为 IPQ5018、256MiB RAM、QCA8337 和 Winbond W25N01GW 128MiB NAND。外壳、板号或闪存不同的设备不能直接套用本教程。
+## 广信 青想 QX-R200 (Kingsun QX-R200) 刷机方法
 
-## 1. 从原厂网页开启 Telnet 和 SSH
+- 没有计划对官方固件进行漏洞研究，目前只提供拆机刷机的方法
+- 刷机可能会损坏你的设备，请务必谨慎操作，务必明白每一个步骤的意义
+- 网络上能找到其他刷机教程，你可以参考它
+- 根据网上流出的中国联通 VS010 的 DTS 文件，其硬件布局与广信 QX-R200 似乎完全一致，理论上本固件同样适用于中国联通 VS010，但本人没有对应设备，无法进行测试
+- 本教程假设你有一定的路由器刷机经验而编写
 
-电脑网线接路由器 **LAN3**。原厂系统默认管理地址为 `192.168.10.1`；如果已经改过地址，请使用当前地址。暂时拔掉 WAN 网线。
+### 准备工具
 
-浏览器打开 `http://192.168.10.1/itms/set/telnet`，选择开启 Telnet 和 SSH，省份保持页面原值，在管理密码框输入机身标签上的 `user` 密码，然后提交。
+1. 刷机目标路由器设备（含电源），带有线网卡电脑1台，RJ45网线一条，PH1/PH2Φ2-5mm 螺丝刀，拆机撬棒、撬片
+1. TTL 转串口设备及连接线，可以是 COM 口，也可以是转 USB 的（如CH340），根据你的需求选择，并在电脑上能正常驱动
+1. 支持串口通信的终端软件（如 PuTTY），TFTP 服务端软件（如 Tftpd32）
+1. 编译好的固件文件（请自行编译或在本仓库的 Releases 中下载，从 Releases 中下载请解压缩得到三个文件：`openwrt-qualcommax-ipq50xx-kingsun_qx-r200-squashfs-factory.ubi`、`openwrt-qualcommax-ipq50xx-kingsun_qx-r200-squashfs-sysupgrade.bin`、`openwrt-qualcommax-ipq50xx-kingsun_qx-r200.manifest`）
 
-Windows 可用 PuTTY 连接路由器地址，连接类型选 **Telnet**、端口填 **23**。也可以在终端运行：
+>如果你完全明白刷机的原理，或者已经是刷机老手了，一定有自己的一套工具可以代替
 
-```sh
-telnet 192.168.10.1
+### 拆机接线
+
+1. 将路由器断电，取下底部的橡胶脚垫，使用螺丝刀拧下脚垫下方的 4 枚螺丝，然后使用拆机撬棒或撬片划开四周卡扣，去开路由器顶盖
+1. 找到位于路由器主板左上角的 TTL 接口，连接 TTL。TTL 各个接口在电路板上从左到右标记为 ◉ ◉ ◉ ▣ ，分别为 VCC GND TXD RXD，其中 RXD 为方形标记，最靠近网线接口；VCC 电压为 3.3v。
+1. 将路由器 LAN3 和电脑网卡通过网线连接。
+
+### 备份
+
+1. 路由器通电进入正常的官方系统，路由器 IP 地址设置为 192.168.2.1（官方固件默认地址）；你的电脑 IP 设置为 192.168.2.9，也可以记下 DHCP 获得到的地址，下面替换即可
+1. 启动完成后，电脑上打开终端软件，选择 TTL 对应的端口，波特率设置为 115200，开启终端命令界面
+1. 命令界面按回车进入 SHELL，直接就是 ROOT 
+1. 输入命令 `cat /proc/mtd` 你应该能看到返回的 MTD 分块表情况，应该和本文后面附的 [文本1](#文本1---cat-procmtd-输出内容) 一致
+1. 输入命令 `cd /var/tmp` 进入临时目录
+1. 打开 TFTP 服务端，设置允许写入（Tftpd32 在 Settings -> TFTP 选项卡 -> TFTP Security，设置为 None 或 Standard 均可）
+1. 回到 TTL 终端，输入命令（注意将 192.168.2.9 替换为你的电脑 IP 地址）`for i in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17; do cat /dev/mtd$i | gzip -c - > mtd$i.img.gz && tftp -p -r mtd$i.img.gz 192.168.2.9 mtd$i.img.gz && rm -f mtd$i.img.gz; done` 此命令将所有分区备传输到你的电脑，执行完成需要大概2分钟时间。
+	- 官方固件中的 mtd18 ～ mtd23 是通过挂载 `rootfs` 镜像所获得的分区，只要备份好 `rootfs` 无需备份这些分区。
+	- 如果你需要自行编译固件，可以直接在系统开机时将 `firmware` 中的 `bdwlan.b10` 和 `bdwlan.b60` 复制到电脑以便准备编译所需的 `board-2.bin`。
+1. 此时在 TFTP 服务端文件夹中能找到 mtd0.img.gz 至 mtd17.img.gz 共 18 个文件，保管好这些文件以备今后不时之需，本教程后续不再需要这些文件。
+
+### 刷机
+
+1. 在 TTL 终端输入命令 `reboot` ，设备会重启，在重启过程中不断按 Enter，直到看见 `IPQ5018# ` 开头的命令行，此时进入了 U-Boot 的中断
+1. 设置电脑 IP 地址为 192.168.1.9 官方 U-Boot 不支持 DHCP，电脑 IP 地址只能手动指定；设置前请确保网线连接的是路由器的 LAN3 口，其它接口在此 U-Boot 环境下无法使用。
+1. 将文件 `openwrt-qualcommax-ipq50xx-kingsun_qx-r200-squashfs-factory.ubi` 放进 TFTP 服务端目录
+1. 在 TTL 终端输入命令 `setenv serverip 192.168.1.9`
+1. 在 TTL 终端输入命令 `tftpboot openwrt-qualcommax-ipq50xx-kingsun_qx-r200-squashfs-factory.ubi`，等待传输完成。
+1. 在 TTL 终端输入命令 `flash rootfs` 将刚才传输的数据写入 NAND `rootfs` 对应的区块
+1. 如果有需要的话，你可以用上面的方法同时刷 U-Boot（`0:APPSBL` 区块）或 区块表（`0:MIBIB`），但请注意，这两个分块刷机风险较高，一旦损坏只能通过编程器修复。本仓库提供的固件不支持自适应分区，合并区块表后需要你自行编译对应的固件来刷机。
+1. 在 TTL 终端输入命令 `reset` 路由器会重启进入刷好的 OpenWrt 系统
+1. 至此刷机流程结束，将路由器断电，断开 TTL 连线，然后将路由器外壳拼装回去，就可以正常使用了
+
+#### 文本1 - cat /proc/mtd 输出内容
+```text
+dev:    size   erasesize  name
+mtd0: 00080000 00020000 "0:SBL1"
+mtd1: 00080000 00020000 "0:MIBIB"
+mtd2: 00040000 00020000 "0:BOOTCONFIG"
+mtd3: 00040000 00020000 "0:BOOTCONFIG1"
+mtd4: 00100000 00020000 "0:QSEE"
+mtd5: 00100000 00020000 "0:QSEE_1"
+mtd6: 00040000 00020000 "0:DEVCFG"
+mtd7: 00040000 00020000 "0:DEVCFG_1"
+mtd8: 00040000 00020000 "0:CDT"
+mtd9: 00040000 00020000 "0:CDT_1"
+mtd10: 00080000 00020000 "0:APPSBLENV"
+mtd11: 00140000 00020000 "0:APPSBL"
+mtd12: 00140000 00020000 "0:APPSBL_1"
+mtd13: 00100000 00020000 "0:ART"
+mtd14: 00080000 00020000 "0:TRAINING"
+mtd15: 02840000 00020000 "rootfs"
+mtd16: 02840000 00020000 "rootfs_1"
+mtd17: 023c0000 00020000 "plugins"
+mtd18: 003ee7ac 0001f000 "kernel"
+mtd19: 00369000 0001f000 "wifi_fw"
+mtd20: 00004800 0001f000 "bt_fw"
+mtd21: 00d52000 0001f000 "ubi_rootfs"
+mtd22: 00a4b000 0001f000 "rootfs_data"
+mtd23: 01fba000 0001f000 "eos-apps"
 ```
-
-登录用户名输入 `user`，密码输入机身标签上的密码。输入密码时屏幕不显示字符是正常的。登录后会看到路由器命令提示符。
-
-## 2. 准备一次性 root 脚本
-
-以下命令在 **Telnet 窗口中一条一条执行**。每输入一条按回车，看到提示符后再输入下一条；不要一次粘贴多行。
-
-先保存当前防火墙配置：
-
-```sh
-mkdir /tmp/lyw-unlock
-```
-
-```sh
-cp /etc/config/firewall /tmp/lyw-unlock/firewall.bak
-```
-
-逐条创建 root 脚本：
-
-```sh
-echo '#!/bin/sh' > /tmp/lyw-unlock/root.sh
-```
-
-```sh
-echo '[ -f /tmp/lyw-unlock/done ] && exit 0' >> /tmp/lyw-unlock/root.sh
-```
-
-```sh
-echo "printf 'password\npassword\n' | passwd root > /tmp/lyw-unlock/passwd.log 2>&1 && touch /tmp/lyw-unlock/done" >> /tmp/lyw-unlock/root.sh
-```
-
-```sh
-chmod 700 /tmp/lyw-unlock/root.sh
-```
-
-把这个脚本加入原厂防火墙配置：
-
-```sh
-echo "" >> /etc/config/firewall
-```
-
-```sh
-echo "config include 'lyw_unlock'" >> /etc/config/firewall
-```
-
-```sh
-echo " option type 'script'" >> /etc/config/firewall
-```
-
-```sh
-echo " option path '/tmp/lyw-unlock/root.sh'" >> /etc/config/firewall
-```
-
-```sh
-echo " option reload '1'" >> /etc/config/firewall
-```
-
-## 3. 在原厂网页触发脚本
-
-用标签账号登录原厂管理网页，进入 **高级设置 → 端口转发**：
-
-1. 新建一条临时 TCP 端口转发规则。外部端口和内部端口都填 `49152`，内部 IP 填 `192.168.10.254`，保存并应用。
-2. 删除刚才这条规则，再保存并应用。
-
-这两次操作会触发原厂防火墙重载。WAN 线保持拔下。
-
-## 4. 登录 root SSH
-
-在电脑另开一个终端，运行：
-
-```sh
-ssh -o HostKeyAlgorithms=+ssh-rsa root@192.168.10.1
-```
-
-首次连接输入 `yes` 确认主机密钥，密码输入 `password`。这是上一步脚本设置的 root 密码。
-
-登录后运行：
-
-```sh
-id
-```
-
-看到 `uid=0(root)` 即表示已取得 root。此方法在本机原厂固件上验证成功，不需要原厂 root 密码或 TTL。
-
-恢复原厂防火墙配置并移除临时脚本：
-
-```sh
-cat /tmp/lyw-unlock/firewall.bak > /etc/config/firewall
-```
-
-```sh
-fw3 -q reload
-```
-
-```sh
-rm -rf /tmp/lyw-unlock
-```
-
-root 密码仍为 `password`，后续刷写步骤继续使用这个密码。
-
-## 5. 备份原机分区
-
-在 Windows 搜索并打开 **命令提示符（cmd.exe）**，不要在 Telnet 窗口或 PowerShell 中执行。先保存分区表，再把 16 个 MTD 分区分别导出为文件：
-
-```cmd
-mkdir lyw30m-backup
-```
-
-```cmd
-cd lyw30m-backup
-```
-
-```cmd
-ssh -o HostKeyAlgorithms=+ssh-rsa root@192.168.10.1 "cat /proc/mtd" > proc-mtd.txt
-```
-
-```cmd
-for /L %i in (0,1,15) do @ssh -o HostKeyAlgorithms=+ssh-rsa root@192.168.10.1 "cat /dev/mtd%i" > mtd%i.bin
-```
-
-每个分区会单独询问一次 root 密码，输入 `password`。完成后检查文件：
-
-```cmd
-dir mtd*.bin
-```
-
-应看到 `mtd0.bin` 至 `mtd15.bin` 共 16 个文件；文件大小应与 `proc-mtd.txt` 中对应分区的容量相符。
-
-## 6. 安装专用 U-Boot
-
-把 U-Boot Release 中的 `lyw-30m-uboot-web-20261020-appsbl-0x140000.bin` 下载到 `lyw30m-backup` 文件夹，在当前命令提示符中核对 SHA256：
-
-```cmd
-certutil -hashfile lyw-30m-uboot-web-20261020-appsbl-0x140000.bin SHA256
-```
-
-结果应为 `5080d91cb41dace19781053b72a1b0978cf97a77f397cbb3c56af2ccd1e85d87`。然后从电脑上传镜像：
-
-```cmd
-ssh -o HostKeyAlgorithms=+ssh-rsa root@192.168.10.1 "cat > /tmp/lyw-uboot.bin" < lyw-30m-uboot-web-20261020-appsbl-0x140000.bin
-```
-
-回到 root SSH 窗口，确认设备主引导分区：
-
-```sh
-grep '0:APPSBL' /proc/mtd
-```
-
-本机应显示主分区为 `mtd11`，备用分区为 `mtd12`。确认主分区名称和容量：
-
-```sh
-cat /sys/class/mtd/mtd11/name
-```
-
-```sh
-cat /sys/class/mtd/mtd11/size
-```
-
-输出应分别为 `0:APPSBL` 和 `1310720`。再确认镜像大小及 SHA256：
-
-```sh
-wc -c < /tmp/lyw-uboot.bin
-```
-
-```sh
-sha256sum /tmp/lyw-uboot.bin
-```
-
-大小应为 `1310720`，散列应与上面的值一致。确认后只写主 APPSBL：
-
-```sh
-mtd -f write /tmp/lyw-uboot.bin /dev/mtd11
-```
-
-写完后读回校验：
-
-```sh
-sha256sum /dev/mtd11
-```
-
-读回散列必须仍为 `5080d91cb41dace19781053b72a1b0978cf97a77f397cbb3c56af2ccd1e85d87`。设置一次性进入 U-Boot 恢复网页：
-
-```sh
-fw_setenv failsafe 1
-```
-
-```sh
-reboot
-```
-
-## 7. 从 U-Boot 恢复网页刷入 OpenWrt
-
-电脑网线仍接 LAN3，将电脑网卡临时设为静态地址 `192.168.1.2`、掩码 `255.255.255.0`，网关留空。浏览器打开：
-
-`http://192.168.1.1/firmware.html`
-
-在“固件更新”页面上传 NAND24 Release 中的 **`lyw-nss618-nand24-squashfs-factory.ubi`**，等待检查完成后开始刷写。刷写期间不要断电。`sysupgrade.bin` 不是首次安装文件，也不要上传 U-Boot 镜像。
-
-下载后可在 Windows 命令提示符核对 factory 文件：
-
-```cmd
-certutil -hashfile lyw-nss618-nand24-squashfs-factory.ubi SHA256
-```
-
-结果应为 `45e0ec58bd48176eacc4cc2cf1be83649feb4fdc2873745e9610557b7f950594`。
-
-刷写和重启完成后，把电脑网卡改回自动获取地址，打开 `http://192.168.2.1`：
-
-| 设置 | 初始值 |
-|---|---|
-| 登录 | `root` / `password` |
-| 管理地址 | `192.168.2.1`，HTTP 端口 `80` |
-| WAN | DHCP；WAN6 使用 DHCPv6 |
-| LAN | LAN1、LAN2、LAN3 和 Wi-Fi 桥接，开启 DHCP |
-| Wi-Fi | `LYW-2.4G`、`LYW-5G`，默认开放网络 |
-
-首次进入后，可在“网络 → 无线”设置 Wi-Fi 密码，在“网络 → 接口”配置上网方式。
-
-## 以后升级
-
-已经运行本项目 OpenWrt 时，在“系统 → 备份与升级”上传 Release 中的 **`sysupgrade.bin`**。恢复网页使用的 `factory.ubi` 与系统升级使用的 `sysupgrade.bin` 用途不同，不能互换。
-
-## 固件特点
-
-- 面向 LYW-30M 的 IPQ5018、QCA8337、双频 ath11k 与原厂射频校准数据适配。
-- Linux 6.18.55、NSS Firmware 12.5-210-MP，支持有线及双频 Wi-Fi NSS 卸载。
-- 单系统 UBI 布局；保留引导链与校准分区，其余 NAND 空间供 OpenWrt 使用。
-- 含防火墙、NAT、DHCP/DNS、PPPoE、IPv6、简体中文 LuCI 和 Argon 主题。
-
-源码基础来自 [kuncy7/openwrt-nss-edma](https://github.com/kuncy7/openwrt-nss-edma/tree/c3po-tag-8021q)，NSS 软件包来自 [kuncy7/nss-packages](https://github.com/kuncy7/nss-packages/tree/ipq50xx-rebase)。专用 U-Boot 单独维护于 [Jioyzen/uboot-qsdk12.5-build](https://github.com/Jioyzen/uboot-qsdk12.5-build/tree/lyw-30m-recovery)。

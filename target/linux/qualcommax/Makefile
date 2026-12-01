@@ -16,7 +16,7 @@ include $(INCLUDE_DIR)/target.mk
 # exclusions solely to a single LYW-30M profile, never a multi-device build.
 ifeq ($(CONFIG_TARGET_qualcommax_ipq50xx),y)
 ifeq ($(CONFIG_TARGET_MULTI_PROFILE),)
-ifneq ($(filter "DEVICE_lingyan_lyw-30m-single" "DEVICE_lingyan_lyw-30m-ram",$(CONFIG_TARGET_PROFILE)),)
+ifneq ($(filter "DEVICE_lingyan_lyw-30m-single" "DEVICE_lingyan_lyw-30m-ram" "DEVICE_kingsun_qx-r200",$(CONFIG_TARGET_PROFILE)),)
 LINUX_KCONFIG_LIST += $(TOPDIR)/devices/lyw-30m/kernel-no-external-io.config
 endif
 endif

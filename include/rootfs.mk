@@ -60,6 +60,11 @@ ifneq ($(filter DEVICE_lingyan_lyw-30m-single DEVICE_lingyan_lyw-30m-ram,$(call 
   LYW30M_DEFAULTS_DIR := $(TOPDIR)/devices/lyw-30m/overlay
 endif
 
+ifneq ($(filter DEVICE_kingsun_qx-r200,$(call qstrip,$(CONFIG_TARGET_PROFILE))),)
+  LYW30M_DEFAULTS_DIR := $(TOPDIR)/devices/qx-r200/overlay
+endif
+
+
 ifdef CONFIG_CLEAN_IPKG
   define clean_ipkg
 	-find $(1)/usr/lib/opkg/info -type f -and -not -name '*.control' -delete

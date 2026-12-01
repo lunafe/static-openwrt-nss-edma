@@ -1,0 +1,277 @@
+// ChinaTelecom Kingsun QX-R200 AX3000
+/dts-v1/;
+#include "ipq5018.dtsi"
+#include "ipq5018-ess.dtsi"
+#include "ipq5018-nss.dtsi"
+#include "ipq5018-qcn6122.dtsi"
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+
+/ {
+	model = "Kingsun QX-R200";
+	compatible = "kingsun,qx-r200", "qcom,ipq5018";
+	memory@40000000 { reg = <0 0x40000000 0 0x10000000>; };
+	reserved-memory {
+		//nss_region: nss@40000000 { reg = <0 0x40000000 0 0x1000000>; no-map; };
+		//q6_region_ipq5018: q6-region-ipq5018@4c400000 { reg = <0 0x4c400000 0 0xd00000>; no-map; };
+		q6_region_qcn6122_1: q6-region-qcn6122-1@4d200000 { reg = <0 0x4d200000 0 0xd00000>; no-map; };
+		m3_dump_qcn6122_1: m3-dump-qcn6122-1@4df00000 { reg = <0 0x4df00000 0 0x100000>; no-map; };
+	};
+	aliases {
+		serial0 = &blsp1_uart1;
+		//label-mac-device = <&dp2>;
+		label-mac-device = <&gmac1>;
+	};
+	chosen {
+		stdout-path = "serial0:115200n8";
+		bootargs-append = " console=ttyMSM0,115200n8 loglevel=4 root=/dev/ubiblock0_1 rootfstype=squashfs ro rootwait swiotlb=1 coherent_pool=512K";
+		lingyan,nand-writable;
+	};
+	keys {
+		compatible = "gpio-keys";
+		pinctrl-0 = <&key_pins>;
+		pinctrl-names = "default";
+		reset {
+			label = "reset";
+			gpios = <&tlmm 32 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_RESTART>;
+			debounce-interval = <60>;
+		};
+		wps {
+			label = "wps";
+			gpios = <&tlmm 34 GPIO_ACTIVE_LOW>;
+			linux,code = <KEY_WPS_BUTTON>;
+			debounce-interval = <60>;
+		};
+	};
+	leds {
+		compatible = "gpio-leds";
+		pinctrl-0 = <&led_pins>;
+		pinctrl-names = "default";
+		led_power: power {
+			label = "red:power";
+			gpios = <&tlmm 31 GPIO_ACTIVE_HIGH>;
+			color = <LED_COLOR_ID_RED>;
+			default-state = "on";
+		};
+		led_network: network {
+			label = "green:network";
+			gpios = <&tlmm 33 GPIO_ACTIVE_HIGH>;
+			color = <LED_COLOR_ID_GREEN>;
+			default-state = "off";
+		};
+	};
+};
+
+&nss_region { reg = <0 0x40000000 0 0x1000000>; };
+&tz_region { reg = <0 0x4ac00000 0 0x400000>; };
+// &q6_region { reg = <0x0 0x4b000000 0x0 0x1400000>; };
+&blsp1_uart1 { status = "okay"; pinctrl-0 = <&serial_0_pins>; pinctrl-names = "default"; };
+// &crypto { status = "okay"; };
+// &cryptobam { status = "okay"; };
+
+&mdio0 { status = "okay"; };
+
+&mdio1 {
+	status = "okay";
+	pinctrl-0 = <&mdio1_pins>, <&switch_reset_pins>;
+	pinctrl-names = "default";
+	reset-gpios = <&tlmm 26 GPIO_ACTIVE_LOW>;
+	reset-delay-us = <10000>;
+	reset-post-delay-us = <10000>;
+	qca8337_0: ethernet-phy@0 { reg = <0>; };
+	qca8337_1: ethernet-phy@1 { reg = <1>; };
+	qca8337_2: ethernet-phy@2 { reg = <2>; };
+	qca8337_3: ethernet-phy@3 { reg = <3>; };
+	ethernet-switch@18 {
+		compatible = "qca,qca8337";
+		reg = <24>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+			port@1 { reg = <1>; label = "unused"; phy-handle = <&qca8337_0>; status = "disabled"; };
+			port@2 { reg = <2>; label = "wan"; phy-handle = <&qca8337_1>; };
+			port@3 { reg = <3>; label = "lan1"; phy-handle = <&qca8337_2>; };
+			port@4 { reg = <4>; label = "lan2"; phy-handle = <&qca8337_3>; };
+			port@6 {
+				reg = <6>; phy-mode = "sgmii"; qca,sgmii-enable-pll;
+				//ethernet = <&dp2>;
+				ethernet = <&gmac1>;
+				fixed-link { speed = <1000>; full-duplex; };
+			};
+		};
+	};
+};
+
+&prng { status = "okay"; };
+
+&q6v5_wcss {
+	status = "okay";
+	boot-args = <1 4 3 15 0 0 2 4 2 27 0 0>;
+};
+
+&qfprom { status = "okay"; };
+
+&qpic_bam { status = "okay"; };
+
+&qpic_nand {
+	pinctrl-0 = <&qpic_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+	nand@0 {
+		reg = <0>;
+		compatible = "spi-nand";
+		spi-max-frequency = <50000000>;
+		nand-ecc-engine = <&qpic_nand>;
+		nand-ecc-strength = <4>;
+		nand-ecc-step-size = <512>;
+		nand-bus-width = <8>;
+		partitions {
+			#address-cells = <1>;
+			#size-cells = <1>;
+			compatible = "fixed-partitions";
+			partition@0       { label = "0:SBL1"; reg = <0x0 0x80000>; read-only; };
+			partition@80000   { label = "0:MIBIB"; reg = <0x80000 0x80000>; read-only; };
+			partition@100000  { label = "0:BOOTCONFIG"; reg = <0x100000 0x40000>; read-only; };
+			partition@140000  { label = "0:BOOTCONFIG1"; reg = <0x140000 0x40000>; read-only; };
+			partition@180000  { label = "0:QSEE"; reg = <0x180000 0x100000>; read-only; };
+			partition@280000  { label = "0:QSEE_1"; reg = <0x280000 0x100000>; read-only; };
+			partition@380000  { label = "0:DEVCFG"; reg = <0x380000 0x40000>; read-only; };
+			partition@3c0000  { label = "0:DEVCFG_1"; reg = <0x3c0000 0x40000>; read-only; };
+			partition@400000  { label = "0:CDT"; reg = <0x400000 0x40000>; read-only; };
+			partition@440000  { label = "0:CDT_1"; reg = <0x440000 0x40000>; read-only; };
+			partition@480000  { label = "0:APPSBLENV"; reg = <0x480000 0x80000>; read-only; };
+			partition@500000  { label = "0:APPSBL"; reg = <0x500000 0x140000>; read-only; };
+			partition@640000  { label = "0:APPSBL_1"; reg = <0x640000 0x140000>; read-only; };
+			partition@780000  { label = "0:ART"; reg = <0x780000 0x100000>; read-only;
+				nvmem-layout {
+					compatible = "fixed-layout"; #address-cells = <1>; #size-cells = <1>;
+					ge_macaddr:     mac-address@0 { compatible = "mac-base"; reg = <0 6>; #nvmem-cell-cells = <1>; };
+					switch_macaddr: mac-address@6 { compatible = "mac-base"; reg = <6 6>; #nvmem-cell-cells = <1>; };
+				};
+			};
+			partition@880000  { label = "0:TRAINING"; reg = <0x880000 0x80000>; read-only; };
+			/* Original rootfs partition 40MiB*/
+			partition@900000 { label = "rootfs"; reg = <0x900000 0x2840000>; };
+			partition@3140000 { label = "rootfs_1"; reg = <0x3140000 0x2840000>; };
+			partition@5980000 { label = "plugins"; reg = <0x5980000 0x23c0000>; };
+			//partition@900000 { label = "rootfs"; reg = <0x900000 0x7700000>; };
+			// 0x7700000 bytes = 121856KiB
+		};
+	};
+};
+
+&sleep_clk { clock-frequency = <32000>; };
+
+/* for OpenWrt-25.xx
+&switch {
+	status = "okay";
+	switch_mac_mode = <MAC_MODE_SGMII_CHANNEL0>;
+	qcom,port_phyinfo {
+		port@1 { port_id = <1>; phy_address = <7>; mdiobus = <&mdio0>; };
+		port@2 { port_id = <2>; forced-speed = <1000>; forced-duplex = <1>; mdiobus = <&mdio1>; };
+	};
+};
+&dp1 {
+	status = "okay";
+	label = "lan3";
+	nvmem-cells = <&ge_macaddr>;
+	nvmem-cell-names = "mac-address";
+};
+&dp2 {
+	status = "okay";
+	nvmem-cells = <&switch_macaddr>;
+	nvmem-cell-names = "mac-address";
+	fixed-link { speed = <1000>; full-duplex; };
+};*/
+
+/* for new linux kernel */
+&uniphy0 {
+	status = "okay";
+	assigned-clocks = <&uniphy0 UNIPHY_CLK_REF>;
+	assigned-clock-rates = <UNIPHY_REFCLK_25MHZ>;
+};
+&gmac0 {
+	status = "okay"; label = "lan3";
+	nvmem-cells = <&ge_macaddr 0>; nvmem-cell-names = "mac-address";
+};
+&gmac1 {
+	status = "okay"; phy-mode = "sgmii";
+	nvmem-cells = <&switch_macaddr 0>; nvmem-cell-names = "mac-address";
+	fixed-link { speed = <1000>; full-duplex; };
+};
+
+&tlmm {
+	key_pins: keys-state {
+		pins = "gpio32", "gpio34";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-up;
+	};
+
+	led_pins: led-state {
+		pins = "gpio31", "gpio33";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	serial_0_pins: uart0-state {
+		pins = "gpio28", "gpio29";
+		function = "blsp0_uart1";
+		drive-strength = <8>;
+		bias-disable;
+	};
+
+	mdio1_pins: mdio-state {
+		mdc-pins { pins = "gpio36"; function = "mdc"; drive-strength = <8>; bias-pull-up; };
+		mdio-pins { pins = "gpio37"; function = "mdio"; drive-strength = <8>; bias-pull-up; };
+	};
+
+	switch_reset_pins: switch-reset-state {
+		pins = "gpio26";
+		function = "gpio";
+		drive-strength = <8>;
+		bias-pull-down;
+	};
+
+	qpic_pins: qpic-state {
+		clock-pins { pins = "gpio9"; function = "qspi_clk"; drive-strength = <8>; bias-disable; };
+		cs-pins { pins = "gpio8"; function = "qspi_cs"; drive-strength = <8>; bias-disable; };
+		data-pins { pins = "gpio4", "gpio5", "gpio6", "gpio7"; function = "qspi_data"; drive-strength = <8>; bias-disable; };
+	};
+};
+
+&wifi {
+	status = "okay";
+	qcom,rproc = <&q6v5_wcss>;
+	//qcom,rproc = <&q6_wcss_pd1>;
+	//memory-region = <&q6_region_ipq5018>, <&m3_dump_ipq5018>, <&q6_etr_ipq5018>;
+	//qcom,userpd-subsys-name = "q6v5_wcss_userpd1";
+	qcom,ath11k-fw-memory-mode = <2>;
+	qcom,ath11k-calibration-variant = "Kingsun-QX-R200";
+	qcom,bdf-addr = <0x4c400000>;
+	ieee80211-freq-limit = <2400000 2483000>;
+};
+
+&wifi1 {
+	status = "okay";
+	memory-region = <&q6_region_qcn6122_1>, <&q6_region_ipq5018>, <&m3_dump_qcn6122_1>;
+	memory-region-names = "q6-region", "m3-region", "m3-dump";
+	qcom,rproc = <&q6v5_wcss>;
+	//qcom,rproc = <&q6_wcss_pd2>;
+	//qcom,userpd-subsys-name = "q6v5_wcss_userpd2";
+	qcom,ath11k-calibration-variant = "Kingsun-QX-R200";
+	qcom,ath11k-fw-memory-mode = <2>;
+	qcom,bdf-addr = <0x4d100000>;
+	qcom,m3-dump-addr = <0x4df00000>;
+	ieee80211-freq-limit = <5150000 5895000>;
+};
+
+&wcss_smp2p_out { qcom,smp2p-feature-ssr-ack; };
+
+&xo_board_clk { clock-div = <4>; clock-mult = <1>; };

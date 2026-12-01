@@ -649,3 +649,20 @@ define Device/lingyan_lyw-30m-single
  DEVICE_PACKAGES := nand-utils mtd ubi-utils dumpimage kmod-ath11k-ahb hostapd-basic-mbedtls ath11k-firmware-ipq5018-qcn6122 -wpad-basic-mbedtls -wpad-openssl -uboot-envtools -automount -cpufreq -kmod-usb3 -kmod-usb-dwc3 -kmod-usb-dwc3-qcom
 endef
 TARGET_DEVICES += lingyan_lyw-30m-single
+
+define Device/kingsun_qx-r200
+ $(call Device/FitImageLzma)
+ $(call Device/UbiFit)
+ DEVICE_VENDOR := Kingsun
+ DEVICE_MODEL := QX-R200
+ SOC := ipq5018
+ DEVICE_DTS := ipq5018-qx-r200
+ DEVICE_DTS_CONFIG := config@mp02.1
+ KERNEL_LOADADDR := 0x41000000
+ BLOCKSIZE := 128k
+ PAGESIZE := 2048
+ IMAGE_SIZE := 121856k
+ NAND_SIZE := 128m
+ DEVICE_PACKAGES := nand-utils mtd ubi-utils dumpimage kmod-ath11k-ahb hostapd-basic-mbedtls ath11k-firmware-ipq5018-qcn6122 -wpad-basic-mbedtls -wpad-openssl -uboot-envtools -automount -cpufreq -kmod-usb3 -kmod-usb-dwc3 -kmod-usb-dwc3-qcom
+endef
+TARGET_DEVICES += kingsun_qx-r200
